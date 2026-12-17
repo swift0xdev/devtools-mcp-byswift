@@ -1,0 +1,14 @@
+{
+  "name": "devtools-mcp-byswift-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "bySwift zero-flag Browser DevTools & Userscript Studio MCP monorepo",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @byswift/devtools-protocol && npm run build -w devtools-mcp-byswift && npm run build -w @byswift/devtools-extension",
+    "typecheck": "npm run typecheck -w @byswift/devtools-protocol && npm run typecheck -w devtools-mcp-byswift && npm run typecheck -w @byswift/devtools-extension",
+    "test": "npm run test -w devtools-mcp-byswift"
+  }
+}

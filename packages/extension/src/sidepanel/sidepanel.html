@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DevTools MCP — bySwift</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo-badge">&gt;_</div>
+          <div>
+            <div class="brand-title">DevTools MCP <span class="brand-tag">bySwift</span></div>
+            <div id="statusLine" class="status-line">
+              <span id="statusDot" class="dot dot-off"></span>
+              <span id="statusText">Auto-connecting...</span>
+            </div>
+          </div>
+        </div>
+        <button id="killBtn" class="kill-btn" title="Detach all tabs &amp; block agent calls">
+          ■ STOP
+        </button>
+      </header>
+
+      <div id="bannerError" class="banner-info hidden"></div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="tabs">Tabs</button>
+        <button id="scriptsTabBtn" class="nav-tab" data-tab="scripts">Scripts (0)</button>
+        <button class="nav-tab" data-tab="secops">SecOps</button>
+        <button class="nav-tab" data-tab="audit">Audit</button>
+      </nav>
+
+      <!-- TAB 1: TABS & POLICY -->
+      <div id="pane-tabs" class="tab-pane active">
+        <section class="card">
+          <div class="card-header">
+            <span class="card-title">Instant MCP Bridge</span>
+            <span id="modeBadge" class="pill pill-cyan">Auto-Connect</span>
+          </div>
+          <div class="row-actions">
+            <span id="endpointMeta" class="muted-meta endpoint-meta">ws://127.0.0.1:47923</span>
+            <span id="mockCountPill" class="pill pill-muted">0 mocks</span>
+            <button id="reconnectBtn" class="btn btn-ghost">Reconnect</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <span class="card-title">Security Policy</span>
+            <span id="envInfo" class="muted-meta">Chrome</span>
+          </div>
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">Strict Per-Tab Opt-In</div>
+                <div class="toggle-sub">Agent can only inspect tabs you manually attach</div>
+              </div>
+              <input id="strictToggle" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">Redact Auth &amp; Cookie Headers</div>
+                <div class="toggle-sub">Masks Authorization, Cookie &amp; Bearer tokens</div>
+              </div>
+              <input id="redactToggle" type="checkbox" checked />
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <span class="card-title">Open Tabs</span>
+            <span id="attachedCount" class="pill pill-cyan">0 attached</span>
+          </div>
+          <div id="tabsList" class="tabs-list"></div>
+        </section>
+      </div>
+
+      <!-- TAB 2: USERSCRIPT STUDIO -->
+      <div id="pane-scripts" class="tab-pane">
+        <section class="card">
+          <div class="card-header">
+            <span class="card-title">Userscript Studio</span>
+            <span id="engineBadge" class="pill pill-cyan">Auto-Inject</span>
+          </div>
+          <div id="engineHintRow" class="engine-hint hidden">
+            <span>Enable <b>Allow User Scripts</b> for native <code>document_start</code> isolation on strict CSP sites.</span>
+            <button id="openExtDetailsBtn" class="btn-link">Open Settings</button>
+          </div>
+          <div class="row-actions">
+            <button id="newScriptBtn" class="btn btn-primary">+ New Script</button>
+            <button id="importScriptBtn" class="btn btn-ghost">Import .user.js</button>
+            <input id="importFileInput" type="file" accept=".js,.user.js,.txt" class="hidden" />
+          </div>
+        </section>
+
+        <section id="scriptEditorCard" class="card hidden">
+          <div class="card-header">
+            <span id="editorTitle" class="card-title">New Userscript</span>
+            <button id="cancelEditBtn" class="btn-link">Cancel</button>
+          </div>
+          <input id="edScriptId" type="hidden" />
+          <label class="field field-grow">
+            <span>Script Name</span>
+            <input id="edName" type="text" placeholder="e.g. Shahid4u Anti-Adblock Shield" />
+          </label>
+          <label class="field field-grow">
+            <span>Match URLs (one per line)</span>
+            <textarea id="edMatches" rows="2" placeholder="*://shiid4u.here/*"></textarea>
+          </label>
+          <div class="form-grid">
+            <label class="field field-grow">
+              <span>Run At</span>
+              <select id="edRunAt">
+                <option value="document_start">document_start</option>
+                <option value="document_end">document_end</option>
+                <option value="document_idle">document_idle</option>
+              </select>
+            </label>
+            <label class="field field-grow">
+              <span>Remove Selectors (comma-sep)</span>
+              <input id="edSelectors" type="text" placeholder=".ignielAdBlock, .popup-ad" />
+            </label>
+          </div>
+          <label class="toggle-row">
+            <span class="toggle-title">Unlock Scroll (<code>overflow: auto !important</code>)</span>
+            <input id="edUnlockScroll" type="checkbox" />
+          </label>
+          <label class="field field-grow">
+            <span>Custom CSS (optional, CSP-immune)</span>
+            <textarea id="edCss" rows="2" placeholder=".banner { display: none !important; }"></textarea>
+          </label>
+          <label class="field field-grow">
+            <span>JavaScript Code (optional)</span>
+            <textarea id="edCode" rows="5" placeholder="console.log('[bySwift] running');"></textarea>
+          </label>
+          <button id="saveScriptBtn" class="btn btn-primary">Save &amp; Apply Now</button>
+        </section>
+
+        <div id="scriptsList" class="scripts-list"></div>
+      </div>
+
+      <!-- TAB 3: PASSIVE SECOPS & TELEMETRY -->
+      <div id="pane-secops" class="tab-pane">
+        <section class="card">
+          <div class="card-header">
+            <span class="card-title">Passive OWASP Posture</span>
+            <span id="secopsScorePill" class="pill pill-muted">Not audited</span>
+          </div>
+          <div id="secopsUrlMeta" class="muted-meta tab-url">
+            Audits headers, CSP, CORS, cookie flags, masked secrets, source maps &amp; JWTs.
+          </div>
+          <div class="row-actions">
+            <button id="runAuditBtn" class="btn btn-primary">Run Passive Audit</button>
+            <button id="exportReportBtn" class="btn btn-ghost">Export JSON</button>
+          </div>
+          <div class="telemetry-grid">
+            <div class="telem-box">
+              <div id="telemWsCount" class="telem-val">0</div>
+              <div class="telem-lbl">WS Frames</div>
+            </div>
+            <div class="telem-box">
+              <div id="telemJsCount" class="telem-val">0</div>
+              <div class="telem-lbl">JS Sources</div>
+            </div>
+            <div class="telem-box">
+              <div id="telemMockCount" class="telem-val">0</div>
+              <div class="telem-lbl">Active Mocks</div>
+            </div>
+          </div>
+          <div class="row-actions">
+            <span class="muted-meta endpoint-meta">Active tab auto-attaches for audit</span>
+            <button id="clearMocksBtn" class="btn-link">Clear Mocks</button>
+          </div>
+        </section>
+
+        <section id="secopsSummaryCard" class="card hidden">
+          <div class="card-header">
+            <span class="card-title">Findings Summary</span>
+            <span id="secopsCountsRow" class="severity-row"></span>
+          </div>
+          <div id="secopsFindingsList" class="findings-list"></div>
+        </section>
+      </div>
+
+      <!-- TAB 4: AUDIT & ADVANCED -->
+      <div id="pane-audit" class="tab-pane">
+        <section class="card">
+          <div class="card-header">
+            <span class="card-title">Live Audit Timeline</span>
+            <button id="clearAuditBtn" class="btn-link">Clear</button>
+          </div>
+          <div id="auditList" class="audit-list audit-tall"></div>
+        </section>
+
+        <section class="card">
+          <details class="advanced-box" open>
+            <summary>Advanced (Port / Optional Token)</summary>
+            <div class="advanced-body">
+              <div class="form-grid">
+                <label class="field">
+                  <span>Port</span>
+                  <input id="portInput" type="number" min="1024" max="65535" value="47923" />
+                </label>
+                <label class="field field-grow">
+                  <span>Optional Token (blank = zero-config)</span>
+                  <input
+                    id="tokenInput"
+                    type="password"
+                    placeholder="Leave blank for instant auto-connect"
+                    autocomplete="off"
+                  />
+                </label>
+              </div>
+              <button id="connectBtn" class="btn btn-primary">Save &amp; Apply</button>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
