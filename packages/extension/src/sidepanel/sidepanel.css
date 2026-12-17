@@ -52,18 +52,15 @@ body {
   gap: 10px;
 }
 
-.logo-badge {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: #0b101b;
-  border: 1px solid var(--cyan);
-  color: var(--cyan);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-weight: 700;
-  font-size: 13px;
-  display: grid;
-  place-items: center;
+.logo-badge-img {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  object-fit: cover;
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.32);
+  display: block;
+  flex-shrink: 0;
 }
 
 .brand-title {

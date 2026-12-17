@@ -4,6 +4,8 @@
 
 <br /><br />
 
+<img src="docs/assets/byswift-devtools-logo.jpg" alt="bySwift DevTools MCP Logo" width="112" />
+
 # DEVTOOLS MCP — bySwift
 
 **The only Browser DevTools & SecOps MCP worth running.**
