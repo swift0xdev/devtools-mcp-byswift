@@ -3,12 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebSocket } from "ws";
 import { ALL_TOOL_SCHEMAS, UserscriptUpsertInputSchema } from "@byswift/devtools-protocol";
 import { BridgeRpcError, ExtensionBridge } from "./bridge.js";
 import { getPairingCode } from "./config.js";
 import { redactHeaders, truncateString } from "./formatters.js";
 import { formatTampermonkeyMirror, removeScriptFromDisk, syncScriptToDisk } from "./scripts-sync.js";
+import { registerPhase1Tools, TOOL_ANNOTATIONS } from "./tools/register.js";
 
 const TEST_TOKEN = "0123456789abcdef0123456789abcdef";
 
@@ -232,4 +234,129 @@ test("ALL_TOOL_SCHEMAS exposes all 31 Phase 1-3 tools and validates SecOps input
     steps: [{ method: "tabs_list", params: {} }],
   });
   assert.equal(batch.stopOnError, true);
+});
+
+test("ExtensionBridge shares live bridge via /rpc proxy when port is already bound", async () => {
+  const primary = new ExtensionBridge({ host: "127.0.0.1", port: 0 });
+  await primary.start();
+  const port = primary.getPort();
+  const secondary = new ExtensionBridge({ host: "127.0.0.1", port });
+
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, {
+    origin: "chrome-extension://testextensionid",
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      ws.once("open", () => {
+        ws.send(JSON.stringify({ type: "hello", extensionId: "proxy-ext", extensionVersion: "0.3.0" }));
+      });
+      ws.once("message", () => resolve());
+      ws.once("error", reject);
+    });
+
+    ws.on("message", (raw) => {
+      const msg = JSON.parse(raw.toString("utf8")) as {
+        jsonrpc?: string;
+        id?: number;
+        method?: string;
+      };
+      if (msg.jsonrpc === "2.0" && msg.id !== undefined && msg.method === "tabs_list") {
+        ws.send(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: msg.id,
+            result: { tabs: [{ tabId: 77, title: "Shared Tab", attached: true }] },
+          })
+        );
+      }
+    });
+
+    await secondary.start();
+    const res = await secondary.call<{ tabs: Array<{ tabId: number; title: string }> }>("tabs_list", {});
+    assert.equal(res.tabs[0]?.tabId, 77);
+    assert.equal(res.tabs[0]?.title, "Shared Tab");
+
+    const evilRes = await fetch(`http://127.0.0.1:${port}/rpc`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.test",
+      },
+      body: JSON.stringify({ method: "tabs_list", params: {} }),
+    });
+    assert.equal(evilRes.status, 403);
+  } finally {
+    ws.close();
+    await secondary.stop();
+    await primary.stop();
+  }
+});
+
+test("all 31 MCP tools validate schemas, register with McpServer, and expose explicit 4-hint annotations", () => {
+  const sampleInputs = {
+    tabs_list: ALL_TOOL_SCHEMAS.tabs_list.parse({ attachedOnly: false }),
+    tab_attach: ALL_TOOL_SCHEMAS.tab_attach.parse({ tabId: 1 }),
+    tab_detach: ALL_TOOL_SCHEMAS.tab_detach.parse({ tabId: 1 }),
+    tab_navigate: ALL_TOOL_SCHEMAS.tab_navigate.parse({ tabId: 1, url: "https://example.com" }),
+    console_read: ALL_TOOL_SCHEMAS.console_read.parse({ tabId: 1, level: "error" }),
+    console_clear: ALL_TOOL_SCHEMAS.console_clear.parse({ tabId: 1 }),
+    runtime_eval: ALL_TOOL_SCHEMAS.runtime_eval.parse({ tabId: 1, expression: "document.title" }),
+    network_list: ALL_TOOL_SCHEMAS.network_list.parse({ tabId: 1, failedOnly: true }),
+    network_detail: ALL_TOOL_SCHEMAS.network_detail.parse({ tabId: 1, requestId: "1.1" }),
+    dom_query: ALL_TOOL_SCHEMAS.dom_query.parse({ tabId: 1, selector: "body" }),
+    page_screenshot: ALL_TOOL_SCHEMAS.page_screenshot.parse({ tabId: 1, format: "png" }),
+    cdp_raw: ALL_TOOL_SCHEMAS.cdp_raw.parse({ tabId: 1, method: "Runtime.evaluate" }),
+    userscript_list: ALL_TOOL_SCHEMAS.userscript_list.parse({ enabledOnly: true }),
+    userscript_upsert: ALL_TOOL_SCHEMAS.userscript_upsert.parse({
+      name: "Sample",
+      matches: ["https://example.com/*"],
+      code: "console.log('hi');",
+    }),
+    userscript_manage: ALL_TOOL_SCHEMAS.userscript_manage.parse({ id: "sample", action: "enable" }),
+    userscript_logs: ALL_TOOL_SCHEMAS.userscript_logs.parse({ limit: 10 }),
+    network_mock_set: ALL_TOOL_SCHEMAS.network_mock_set.parse({
+      tabId: 1,
+      urlPattern: "*://api.example.com/*",
+      action: "mock",
+      body: "{}",
+    }),
+    network_mock_manage: ALL_TOOL_SCHEMAS.network_mock_manage.parse({ tabId: 1, action: "list" }),
+    page_interact: ALL_TOOL_SCHEMAS.page_interact.parse({ tabId: 1, action: "click", selector: "button" }),
+    storage_manage: ALL_TOOL_SCHEMAS.storage_manage.parse({
+      tabId: 1,
+      store: "localStorage",
+      action: "list",
+    }),
+    sources_list: ALL_TOOL_SCHEMAS.sources_list.parse({ tabId: 1 }),
+    sources_search: ALL_TOOL_SCHEMAS.sources_search.parse({ tabId: 1, query: "api" }),
+    sources_read: ALL_TOOL_SCHEMAS.sources_read.parse({ tabId: 1, scriptId: "10" }),
+    debugger_breakpoint: ALL_TOOL_SCHEMAS.debugger_breakpoint.parse({ tabId: 1, action: "list" }),
+    debugger_control: ALL_TOOL_SCHEMAS.debugger_control.parse({ tabId: 1, action: "resume" }),
+    debugger_inspect_frame: ALL_TOOL_SCHEMAS.debugger_inspect_frame.parse({ tabId: 1 }),
+    websocket_frames: ALL_TOOL_SCHEMAS.websocket_frames.parse({ tabId: 1 }),
+    network_replay: ALL_TOOL_SCHEMAS.network_replay.parse({ tabId: 1, requestId: "2.1" }),
+    security_audit: ALL_TOOL_SCHEMAS.security_audit.parse({ tabId: 1 }),
+    api_surface_map: ALL_TOOL_SCHEMAS.api_surface_map.parse({ tabId: 1 }),
+    devtools_batch: ALL_TOOL_SCHEMAS.devtools_batch.parse({
+      steps: [{ method: "tabs_list", params: {} }],
+    }),
+  };
+
+  assert.equal(Object.keys(sampleInputs).length, 31);
+
+  const server = new McpServer({ name: "devtools-mcp-byswift-test", version: "0.3.0" });
+  const bridge = new ExtensionBridge({ host: "127.0.0.1", port: 0 });
+  registerPhase1Tools(server, bridge);
+
+  const allToolNames = Object.keys(ALL_TOOL_SCHEMAS) as Array<keyof typeof ALL_TOOL_SCHEMAS>;
+  assert.equal(Object.keys(TOOL_ANNOTATIONS).length, 31);
+  for (const name of allToolNames) {
+    assert.ok(name in sampleInputs, `Missing test coverage for ${name}`);
+    const hints = TOOL_ANNOTATIONS[name];
+    assert.equal(typeof hints.readOnlyHint, "boolean", `${name}.readOnlyHint must be boolean`);
+    assert.equal(typeof hints.destructiveHint, "boolean", `${name}.destructiveHint must be boolean`);
+    assert.equal(typeof hints.idempotentHint, "boolean", `${name}.idempotentHint must be boolean`);
+    assert.equal(typeof hints.openWorldHint, "boolean", `${name}.openWorldHint must be boolean`);
+  }
 });

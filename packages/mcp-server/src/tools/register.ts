@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import {
   ApiSurfaceMapInputSchema,
   CdpRawInputSchema,
@@ -31,11 +32,53 @@ import {
   UserscriptManageInputSchema,
   UserscriptUpsertInputSchema,
   WebSocketFramesInputSchema,
+  type ToolName,
   type UserScriptRecord,
 } from "@byswift/devtools-protocol";
 import { BridgeRpcError, ExtensionBridge, ExtensionNotConnectedError } from "../bridge.js";
 import { toErrorToolResult, toJsonToolResult } from "../formatters.js";
 import { removeScriptFromDisk, syncScriptToDisk } from "../scripts-sync.js";
+
+export type ExplicitToolAnnotations = Required<
+  Pick<ToolAnnotations, "readOnlyHint" | "destructiveHint" | "idempotentHint" | "openWorldHint">
+>;
+
+export const TOOL_ANNOTATIONS: Record<ToolName, ExplicitToolAnnotations> = {
+  // Phase 1 Core DevTools
+  tabs_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  tab_attach: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  tab_detach: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  tab_navigate: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  console_read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  console_clear: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  runtime_eval: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  network_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  network_detail: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  dom_query: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  page_screenshot: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  cdp_raw: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  // Phase 2 Userscript Studio + Mocking + Interaction + Storage
+  userscript_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  userscript_upsert: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  userscript_manage: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  userscript_logs: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  network_mock_set: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  network_mock_manage: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  page_interact: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  storage_manage: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  // Phase 3 SecOps + JS Debugger + Replay + WebSockets + Batching
+  sources_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  sources_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  sources_read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  debugger_breakpoint: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  debugger_control: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  debugger_inspect_frame: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  websocket_frames: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  network_replay: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  security_audit: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  api_surface_map: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  devtools_batch: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+};
 
 interface ScreenshotRpcResult {
   tabId: number;
@@ -69,80 +112,189 @@ export function registerPhase1Tools(server: McpServer, bridge: ExtensionBridge):
 
   // --- Phase 1 Core DevTools (12 tools) ---
 
-  server.tool(
+  server.registerTool(
     "tabs_list",
-    "List open browser tabs with tabId, URL, title, active state, and whether chrome.debugger is attached.",
-    TabsListInputSchema.shape,
+    {
+      title: "List Browser Tabs",
+      description:
+        "List open browser tabs with tabId, URL, title, active state, and whether chrome.debugger is attached.",
+      inputSchema: TabsListInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("tabs_list", args)
   );
 
-  server.tool(
+  server.registerTool(
     "tab_attach",
-    "Attach Chrome DevTools (chrome.debugger) to an existing tabId or open a new URL tab and attach immediately.",
-    TabAttachInputSchema.shape,
+    {
+      title: "Attach DevTools to Tab",
+      description:
+        "Attach Chrome DevTools (chrome.debugger) to an existing tabId or open a new URL tab and attach immediately.",
+      inputSchema: TabAttachInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
     async (args) => forward("tab_attach", args)
   );
 
-  server.tool(
+  server.registerTool(
     "tab_detach",
-    "Detach Chrome DevTools (chrome.debugger) from an attached tab and release its buffers.",
-    TabDetachInputSchema.shape,
+    {
+      title: "Detach DevTools from Tab",
+      description:
+        "Detach Chrome DevTools (chrome.debugger) from an attached tab and release its buffers.",
+      inputSchema: TabDetachInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("tab_detach", args)
   );
 
-  server.tool(
+  server.registerTool(
     "tab_navigate",
-    "Navigate an attached tab (goto, reload, back, forward) and optionally wait for load or networkIdle.",
-    TabNavigateInputSchema.shape,
+    {
+      title: "Navigate Tab",
+      description:
+        "Navigate an attached tab (goto, reload, back, forward) and optionally wait for load or networkIdle.",
+      inputSchema: TabNavigateInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
     async (args) => forward("tab_navigate", args, (args.timeoutMs ?? 15000) + 5000)
   );
 
-  server.tool(
+  server.registerTool(
     "console_read",
-    "Read buffered console logs, warnings, errors, and uncaught exceptions from an attached tab.",
-    ConsoleReadInputSchema.shape,
+    {
+      title: "Read Console Logs",
+      description:
+        "Read buffered console logs, warnings, errors, and uncaught exceptions from an attached tab.",
+      inputSchema: ConsoleReadInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("console_read", args)
   );
 
-  server.tool(
+  server.registerTool(
     "console_clear",
-    "Clear the buffered console entries for an attached tab.",
-    ConsoleClearInputSchema.shape,
+    {
+      title: "Clear Console Buffer",
+      description: "Clear the buffered console entries for an attached tab.",
+      inputSchema: ConsoleClearInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("console_clear", args)
   );
 
-  server.tool(
+  server.registerTool(
     "runtime_eval",
-    "Evaluate JavaScript in the page MAIN world of an attached tab (supports Promises and bounded serialization).",
-    RuntimeEvalInputSchema.shape,
+    {
+      title: "Evaluate JavaScript",
+      description:
+        "Evaluate JavaScript in the page MAIN world of an attached tab (supports Promises and bounded serialization).",
+      inputSchema: RuntimeEvalInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
     async (args) => forward("runtime_eval", args)
   );
 
-  server.tool(
+  server.registerTool(
     "network_list",
-    "List captured HTTP/XHR/Fetch/Document/Script requests from an attached tab with filters.",
-    NetworkListInputSchema.shape,
+    {
+      title: "List Network Requests",
+      description:
+        "List captured HTTP/XHR/Fetch/Document/Script requests from an attached tab with filters.",
+      inputSchema: NetworkListInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("network_list", args)
   );
 
-  server.tool(
+  server.registerTool(
     "network_detail",
-    "Inspect full request/response headers, POST payload, timing, initiator, and decoded response body for a requestId.",
-    NetworkDetailInputSchema.shape,
+    {
+      title: "Inspect Network Request",
+      description:
+        "Inspect full request/response headers, POST payload, timing, initiator, and decoded response body for a requestId.",
+      inputSchema: NetworkDetailInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("network_detail", args)
   );
 
-  server.tool(
+  server.registerTool(
     "dom_query",
-    "Query DOM elements via CSS selector (pierces open Shadow DOM) or XPath, returning compact node metadata.",
-    DomQueryInputSchema.shape,
+    {
+      title: "Query DOM Elements",
+      description:
+        "Query DOM elements via CSS selector (pierces open Shadow DOM) or XPath, returning compact node metadata.",
+      inputSchema: DomQueryInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("dom_query", args)
   );
 
-  server.tool(
+  server.registerTool(
     "page_screenshot",
-    "Capture a viewport, full-page, or element-cropped screenshot from an attached tab.",
-    PageScreenshotInputSchema.shape,
+    {
+      title: "Capture Page Screenshot",
+      description:
+        "Capture a viewport, full-page, or element-cropped screenshot from an attached tab.",
+      inputSchema: PageScreenshotInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const shot = await bridge.call<ScreenshotRpcResult>("page_screenshot", args, 30000);
@@ -183,26 +335,56 @@ export function registerPhase1Tools(server: McpServer, bridge: ExtensionBridge):
     }
   );
 
-  server.tool(
+  server.registerTool(
     "cdp_raw",
-    "Send any raw Chrome DevTools Protocol (CDP) command directly to an attached tab for 100% F12 coverage.",
-    CdpRawInputSchema.shape,
+    {
+      title: "Send Raw CDP Command",
+      description:
+        "Send any raw Chrome DevTools Protocol (CDP) command directly to an attached tab for 100% F12 coverage.",
+      inputSchema: CdpRawInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
     async (args) => forward("cdp_raw", args)
   );
 
   // --- Phase 2: Permanent Userscript Studio + Live Mocking + Interaction + Storage (8 tools) ---
 
-  server.tool(
+  server.registerTool(
     "userscript_list",
-    "List permanent Tampermonkey-style userscripts saved inside the extension (with @match patterns, enabled state, version, run count, and last error).",
-    UserscriptListInputSchema.shape,
+    {
+      title: "List Permanent Userscripts",
+      description:
+        "List permanent Tampermonkey-style userscripts saved inside the extension (with @match patterns, enabled state, version, run count, and last error).",
+      inputSchema: UserscriptListInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("userscript_list", args)
   );
 
-  server.tool(
+  server.registerTool(
     "userscript_upsert",
-    "Create or update a permanent Tampermonkey-style userscript (persists across all pages, tabs, and browser restarts even when detached or side panel closed; synced to ~/.byswift/devtools/scripts/).",
-    UserscriptUpsertInputSchema.shape,
+    {
+      title: "Create or Update Userscript",
+      description:
+        "Create or update a permanent Tampermonkey-style userscript (persists across all pages, tabs, and browser restarts even when detached or side panel closed; synced to ~/.byswift/devtools/scripts/).",
+      inputSchema: UserscriptUpsertInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const res = await bridge.call<{
@@ -226,10 +408,20 @@ export function registerPhase1Tools(server: McpServer, bridge: ExtensionBridge):
     }
   );
 
-  server.tool(
+  server.registerTool(
     "userscript_manage",
-    "Enable, disable, delete, rollback to a previous revision, or immediately run a saved userscript on matching open tabs.",
-    UserscriptManageInputSchema.shape,
+    {
+      title: "Manage Userscript Lifecycle",
+      description:
+        "Enable, disable, delete, rollback to a previous revision, or immediately run a saved userscript on matching open tabs.",
+      inputSchema: UserscriptManageInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const res = await bridge.call<{
@@ -257,117 +449,277 @@ export function registerPhase1Tools(server: McpServer, bridge: ExtensionBridge):
     }
   );
 
-  server.tool(
+  server.registerTool(
     "userscript_logs",
-    "Read execution logs and errors emitted by permanent userscripts across page navigations.",
-    UserscriptLogsInputSchema.shape,
+    {
+      title: "Read Userscript Logs",
+      description:
+        "Read execution logs and errors emitted by permanent userscripts across page navigations.",
+      inputSchema: UserscriptLogsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("userscript_logs", args)
   );
 
-  server.tool(
+  server.registerTool(
     "network_mock_set",
-    "Create or update a live CDP Fetch interception rule (mock response, block request, or modify request headers) on an attached tab.",
-    NetworkMockSetInputSchema.shape,
+    {
+      title: "Set Network Mock Rule",
+      description:
+        "Create or update a live CDP Fetch interception rule (mock response, block request, or modify request headers) on an attached tab.",
+      inputSchema: NetworkMockSetInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("network_mock_set", args)
   );
 
-  server.tool(
+  server.registerTool(
     "network_mock_manage",
-    "List, toggle, delete, or clear active live network mock/interception rules on an attached tab.",
-    NetworkMockManageInputSchema.shape,
+    {
+      title: "Manage Network Mock Rules",
+      description:
+        "List, toggle, delete, or clear active live network mock/interception rules on an attached tab.",
+      inputSchema: NetworkMockManageInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("network_mock_manage", args)
   );
 
-  server.tool(
+  server.registerTool(
     "page_interact",
-    "Perform trusted CDP user input on an attached tab: click, type, key press, hover, or wheel scroll.",
-    PageInteractInputSchema.shape,
+    {
+      title: "Interact with Page",
+      description:
+        "Perform trusted CDP user input on an attached tab: click, type, key press, hover, or wheel scroll.",
+      inputSchema: PageInteractInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
     async (args) => forward("page_interact", args)
   );
 
-  server.tool(
+  server.registerTool(
     "storage_manage",
-    "Inspect, write, delete, or clear localStorage, sessionStorage, or cookies for an attached tab.",
-    StorageManageInputSchema.shape,
+    {
+      title: "Manage Browser Storage",
+      description:
+        "Inspect, write, delete, or clear localStorage, sessionStorage, or cookies for an attached tab.",
+      inputSchema: StorageManageInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("storage_manage", args)
   );
 
   // --- Phase 3: SecOps Auditing + Full JS Debugger + Replay + WebSockets + Batching (11 tools) ---
 
-  server.tool(
+  server.registerTool(
     "sources_list",
-    "List loaded JavaScript sources/bundles parsed on an attached tab (with scriptId, URL, and sourceMapURL).",
-    SourcesListInputSchema.shape,
+    {
+      title: "List JS Sources",
+      description:
+        "List loaded JavaScript sources/bundles parsed on an attached tab (with scriptId, URL, and sourceMapURL).",
+      inputSchema: SourcesListInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("sources_list", args)
   );
 
-  server.tool(
+  server.registerTool(
     "sources_search",
-    "Search across all loaded JavaScript sources in an attached tab for strings or regex patterns.",
-    SourcesSearchInputSchema.shape,
+    {
+      title: "Search JS Sources",
+      description:
+        "Search across all loaded JavaScript sources in an attached tab for strings or regex patterns.",
+      inputSchema: SourcesSearchInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("sources_search", args)
   );
 
-  server.tool(
+  server.registerTool(
     "sources_read",
-    "Read line slices of any loaded JavaScript source by scriptId (auto-beautifies single-line minified bundles).",
-    SourcesReadInputSchema.shape,
+    {
+      title: "Read JS Source Slice",
+      description:
+        "Read line slices of any loaded JavaScript source by scriptId (auto-beautifies single-line minified bundles).",
+      inputSchema: SourcesReadInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("sources_read", args)
   );
 
-  server.tool(
+  server.registerTool(
     "debugger_breakpoint",
-    "Set/remove/list line, conditional, or XHR URL breakpoints in an attached tab.",
-    DebuggerBreakpointInputSchema.shape,
+    {
+      title: "Manage JS Breakpoints",
+      description:
+        "Set/remove/list line, conditional, or XHR URL breakpoints in an attached tab.",
+      inputSchema: DebuggerBreakpointInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("debugger_breakpoint", args)
   );
 
-  server.tool(
+  server.registerTool(
     "debugger_control",
-    "Control JS debugger execution: pause, resume, stepOver, stepInto, stepOut, or setPauseOnExceptions.",
-    DebuggerControlInputSchema.shape,
+    {
+      title: "Control JS Debugger",
+      description:
+        "Control JS debugger execution: pause, resume, stepOver, stepInto, stepOut, or setPauseOnExceptions.",
+      inputSchema: DebuggerControlInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("debugger_control", args)
   );
 
-  server.tool(
+  server.registerTool(
     "debugger_inspect_frame",
-    "Inspect call stack frames, local/closure scope variables, and evaluate expressions inside a paused stack frame.",
-    DebuggerInspectFrameInputSchema.shape,
+    {
+      title: "Inspect Paused Stack Frame",
+      description:
+        "Inspect call stack frames, local/closure scope variables, and evaluate expressions inside a paused stack frame.",
+      inputSchema: DebuggerInspectFrameInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("debugger_inspect_frame", args)
   );
 
-  server.tool(
+  server.registerTool(
     "websocket_frames",
-    "Inspect captured WebSocket connections and recent sent/received frames on an attached tab.",
-    WebSocketFramesInputSchema.shape,
+    {
+      title: "Inspect WebSocket Frames",
+      description:
+        "Inspect captured WebSocket connections and recent sent/received frames on an attached tab.",
+      inputSchema: WebSocketFramesInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("websocket_frames", args)
   );
 
-  server.tool(
+  server.registerTool(
     "network_replay",
-    "Replay a captured HTTP request (or send a modified request) inside the page's authenticated context.",
-    NetworkReplayInputSchema.shape,
+    {
+      title: "Replay Authenticated Request",
+      description:
+        "Replay a captured HTTP request (or send a modified request) inside the page's authenticated context.",
+      inputSchema: NetworkReplayInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
     async (args) => forward("network_replay", args)
   );
 
-  server.tool(
+  server.registerTool(
     "security_audit",
-    "Run a passive OWASP posture audit on an attached tab (headers, CSP, CORS, cookie flags, masked client secrets, source maps, and read-only JWT decoding).",
-    SecurityAuditInputSchema.shape,
+    {
+      title: "Run Passive OWASP Audit",
+      description:
+        "Run a passive OWASP posture audit on an attached tab (headers, CSP, CORS, cookie flags, masked client secrets, source maps, and read-only JWT decoding).",
+      inputSchema: SecurityAuditInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("security_audit", args, 45000)
   );
 
-  server.tool(
+  server.registerTool(
     "api_surface_map",
-    "Catalog observed XHR/Fetch API endpoints plus API/GraphQL routes referenced in loaded JS bundles.",
-    ApiSurfaceMapInputSchema.shape,
+    {
+      title: "Map API Surface",
+      description:
+        "Catalog observed XHR/Fetch API endpoints plus API/GraphQL routes referenced in loaded JS bundles.",
+      inputSchema: ApiSurfaceMapInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => forward("api_surface_map", args, 45000)
   );
 
-  server.tool(
+  server.registerTool(
     "devtools_batch",
-    "Execute up to 15 sequential DevTools MCP operations in a single turn to minimize LLM round-trip latency.",
-    DevtoolsBatchInputSchema.shape,
+    {
+      title: "Run DevTools Batch",
+      description:
+        "Execute up to 15 sequential DevTools MCP operations in a single turn to minimize LLM round-trip latency.",
+      inputSchema: DevtoolsBatchInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
     async (args) => forward("devtools_batch", args, 60000)
   );
 }

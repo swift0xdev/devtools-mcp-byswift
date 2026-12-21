@@ -22,7 +22,7 @@ export const RpcRequestSchema = z.object({
   jsonrpc: z.literal("2.0"),
   id: z.union([z.string(), z.number()]),
   method: z.string().min(1),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
 });
 export type RpcRequest = z.infer<typeof RpcRequestSchema>;
 
@@ -135,8 +135,8 @@ export const NetworkEntrySummarySchema = z.object({
 export type NetworkEntrySummary = z.infer<typeof NetworkEntrySummarySchema>;
 
 export const NetworkEntryDetailSchema = NetworkEntrySummarySchema.extend({
-  requestHeaders: z.record(z.string()),
-  responseHeaders: z.record(z.string()),
+  requestHeaders: z.record(z.string(), z.string()),
+  responseHeaders: z.record(z.string(), z.string()),
   postData: z.string().optional(),
   postDataTruncated: z.boolean().optional(),
   responseBody: z.string().optional(),
@@ -155,7 +155,7 @@ export const DomNodeMatchSchema = z.object({
   tagName: z.string(),
   id: z.string().optional(),
   className: z.string().optional(),
-  attributes: z.record(z.string()),
+  attributes: z.record(z.string(), z.string()),
   textPreview: z.string(),
   inShadowDom: z.boolean(),
   boundingBox: z
@@ -244,7 +244,7 @@ export const NetworkMockRuleSchema = z.object({
   method: z.string().optional(),
   action: z.enum(["mock", "block", "modifyHeaders"]),
   status: z.number().int().optional(),
-  headers: z.record(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   body: z.string().optional(),
   enabled: z.boolean().default(true),
   hitCount: z.number().int().default(0),
@@ -300,8 +300,8 @@ export type SecurityFinding = z.infer<typeof SecurityFindingSchema>;
 
 export const DecodedJwtSummarySchema = z.object({
   source: z.string(),
-  header: z.record(z.unknown()),
-  payload: z.record(z.unknown()),
+  header: z.record(z.string(), z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   expired: z.boolean().optional(),
 });
 export type DecodedJwtSummary = z.infer<typeof DecodedJwtSummarySchema>;
@@ -550,7 +550,7 @@ export const PageScreenshotInputSchema = z.object({
 export const CdpRawInputSchema = z.object({
   tabId: z.number().int().describe("Target attached tab ID."),
   method: z.string().min(1).describe("Exact Chrome DevTools Protocol method (e.g. 'Performance.getMetrics')."),
-  params: z.record(z.unknown()).optional().describe("Optional CDP command parameters object."),
+  params: z.record(z.string(), z.unknown()).optional().describe("Optional CDP command parameters object."),
 });
 
 export const PHASE1_TOOL_SCHEMAS = {
@@ -646,7 +646,7 @@ export const NetworkMockSetInputSchema = z.object({
     .enum(["mock", "block", "modifyHeaders"])
     .describe("mock = fulfill custom response, block = fail request, modifyHeaders = override request headers."),
   status: z.number().int().min(100).max(599).optional().default(200).describe("HTTP status for action='mock'."),
-  headers: z.record(z.string()).optional().describe("Response headers (mock) or request headers (modifyHeaders)."),
+  headers: z.record(z.string(), z.string()).optional().describe("Response headers (mock) or request headers (modifyHeaders)."),
   body: z.string().optional().describe("Response body string for action='mock'."),
   enabled: z.boolean().optional().default(true).describe("Whether rule is enabled."),
 });
@@ -751,7 +751,7 @@ export const NetworkReplayInputSchema = z.object({
   requestId: z.string().optional().describe("Existing requestId from network_list to replay."),
   url: z.string().optional().describe("Override or custom destination URL."),
   method: z.string().optional().describe("Override HTTP method."),
-  headers: z.record(z.string()).optional().describe("Optional headers to set/override."),
+  headers: z.record(z.string(), z.string()).optional().describe("Optional headers to set/override."),
   body: z.string().optional().describe("Optional request body override."),
   credentials: z
     .enum(["include", "same-origin", "omit"])
@@ -795,7 +795,7 @@ export const DevtoolsBatchInputSchema = z.object({
     .array(
       z.object({
         method: z.string().min(1).describe("Any bySwift DevTools MCP tool name (excluding devtools_batch)."),
-        params: z.record(z.unknown()).optional().describe("Arguments object for that tool."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Arguments object for that tool."),
       })
     )
     .min(1)

@@ -20,6 +20,7 @@ Zero-flag F12 control inside your **real, logged-in Chrome, Brave, or Edge**. **
 [![Userscripts](https://img.shields.io/badge/Userscripts-Permanent%20MV3%20Studio-050811?style=flat-square&color=A855F7)](#permanent-tampermonkey-userscript-studio)
 [![SecOps](https://img.shields.io/badge/SecOps-Passive%20OWASP%20Auditor-050811?style=flat-square&color=F59E0B)](#built-for-developers-bug-bounty-hunters--ethical-hackers)
 [![License](https://img.shields.io/badge/License-MIT-050811?style=flat-square&color=64748B)](LICENSE)
+[![M8ven Score](https://m8ven.ai/badge/mcp/swift0xdev-devtools-mcp-byswift-fmp2yd?v=48db9c5dc26058e6def9d806c464d22d)](https://m8ven.ai/mcp/swift0xdev-devtools-mcp-byswift-fmp2yd?s=readme)
 
 [Agent Auto-Setup (`AGENTS.md`)](AGENTS.md) &nbsp;·&nbsp; [31 MCP Tools](#complete-31-tool-surface) &nbsp;·&nbsp; [Permanent Userscripts](#permanent-tampermonkey-userscript-studio) &nbsp;·&nbsp; [SecOps Workbench](#built-for-developers-bug-bounty-hunters--ethical-hackers) &nbsp;·&nbsp; [Security](SECURITY.md)
 
